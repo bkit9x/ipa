@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>IPA Lab — Bảng IPA, nghe & luyện phát âm</title>
+    <!-- Tailwind CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Meyda (MFCC) -->
+    <script src="https://unpkg.com/meyda/dist/web/meyda.min.js"></script>
+    <style>
+      /* Nút IPA nhìn nổi bật hơn một chút */
+      .ipa-btn {
+        @apply px-3 py-2 rounded-2xl shadow-sm border text-sm hover:-translate-y-0.5 transition active:translate-y-0 bg-white;
+      }
+      .badge {
+        @apply text-xs px-2 py-0.5 rounded-full border;
+      }
+      .mono {
+        font-feature-settings: "ss01", "ss02";
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          monospace;
+      }
+      canvas {
+        width: 100%;
+        height: 96px;
+        background: #fafafa;
+        border-radius: 0.75rem;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen bg-slate-50 text-slate-800">
+    <header class="sticky top-0 z-10 backdrop-blur bg-white/70 border-b">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
+        <div class="text-lg font-semibold">IPA Lab</div>
+        <div class="text-xs text-slate-500">
+          Bảng IPA, ví dụ từ, nghe và ghi âm so sánh (beta)
+        </div>
+        <div class="ml-auto text-xs text-slate-500">
+          Tip: Ctrl+F để tìm ký hiệu / từ
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-6 grid md:grid-cols-2 gap-6">
+      <!-- Cột trái: Bảng IPA -->
+      <section class="space-y-5">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border">
+          <h2 class="font-semibold mb-2">Nguyên âm (Vowels)</h2>
+          <div class="grid grid-cols-6 gap-2" id="vowelGrid"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-sm border">
+          <h2 class="font-semibold mb-2">Phụ âm (Consonants)</h2>
+          <div class="grid grid-cols-8 gap-2" id="consGrid"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-sm border">
+          <h2 class="font-semibold mb-2">Diptongs (Nguyên âm đôi)</h2>
+          <div class="grid grid-cols-6 gap-2" id="dipGrid"></div>
+        </div>
+      </section>
+
+      <!-- Cột phải: Chi tiết + Phòng thí nghiệm -->
+      <section class="space-y-5">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border" id="detailCard">
+          <div class="flex items-start gap-3">
+            <div class="text-3xl mono" id="ipaSymbol">/ʊ/</div>
+            <div>
+              <div class="text-sm text-slate-500" id="ipaName">
+                near-close back rounded vowel
+              </div>
+              <div class="mt-1">
+                <span class="badge" id="ipaType">vowel</span>
+                <span class="badge" id="ipaTags">AmE/BrE</span>
+              </div>
+            </div>
+            <div class="ml-auto flex gap-2">
+              <button id="btnPlayDemo" class="ipa-btn">🔊 Nghe ví dụ</button>
+            </div>
+          </div>
+
+          <div class="mt-4">
+            <div class="text-sm text-slate-500 mb-1">
+              Từ vựng chứa âm này (bấm để nghe):
+            </div>
+            <div id="wordList" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+
+        <!-- Phòng thí nghiệm phát âm -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border">
+          <div class="flex items-center gap-2 mb-2">
+            <h3 class="font-semibold">Phòng thí nghiệm phát âm (beta)</h3>
+            <span class="badge">MFCC + DTW</span>
+          </div>
+          <p class="text-sm text-slate-600 mb-3">
+            Quy trình: (1) Ghi <b>tham chiếu</b> (có thể là giáo viên hoặc bạn
+            đọc mẫu) → (2) Ghi <b>bạn</b> → (3) Bấm <b>So sánh</b>. Điểm số là
+            tương đồng thô (0–100). Dùng tai của bạn làm chuẩn cuối cùng!
+          </p>
+
+          <div class="grid gap-4">
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div>
+                <div class="text-sm font-medium">Tham chiếu</div>
+                <div class="flex gap-2 mt-2">
+                  <button id="recRef" class="ipa-btn">🎙️ Ghi 2s</button>
+                  <button id="playRef" class="ipa-btn">▶️ Nghe</button>
+                  <label class="ipa-btn cursor-pointer">
+                    ⬆️ Tải tệp
+                    <input
+                      id="fileRef"
+                      type="file"
+                      accept="audio/*"
+                      class="hidden"
+                    />
+                  </label>
+                </div>
+                <canvas id="cvRef" class="mt-2"></canvas>
+              </div>
+              <div>
+                <div class="text-sm font-medium">Bạn</div>
+                <div class="flex gap-2 mt-2">
+                  <button id="recYou" class="ipa-btn">🎙️ Ghi 2s</button>
+                  <button id="playYou" class="ipa-btn">▶️ Nghe</button>
+                  <label class="ipa-btn cursor-pointer">
+                    ⬆️ Tải tệp
+                    <input
+                      id="fileYou"
+                      type="file"
+                      accept="audio/*"
+                      class="hidden"
+                    />
+                  </label>
+                </div>
+                <canvas id="cvYou" class="mt-2"></canvas>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <button id="btnCompare" class="ipa-btn">📊 So sánh</button>
+              <div class="text-sm">Điểm tương đồng: <b id="score">—</b></div>
+              <div class="text-xs text-slate-500">
+                Khuyến nghị: &ge; 65 là khá, &ge; 80 là tốt.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Gợi ý keyword -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border">
+          <div class="text-sm text-slate-500 mb-2">
+            Từ khóa để đào sâu thêm:
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <span class="badge">IPA chart</span>
+            <span class="badge">phoneme vs. grapheme</span>
+            <span class="badge">minimal pairs</span>
+            <span class="badge">vowel quadrilateral</span>
+            <span class="badge">place/manner of articulation</span>
+            <span class="badge">formants F1/F2</span>
+            <span class="badge">coarticulation</span>
+            <span class="badge">Meyda MFCC</span>
+            <span class="badge">Dynamic Time Warping</span>
+            <span class="badge">shadowing technique</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      // ====== DỮ LIỆU IPA (tối giản, có thể mở rộng) ======
+      // Mỗi mục: symbol, name, type, tags, words[]
+      // IPA_DATA mở rộng: ~10 từ/symbol
+      const IPA_DATA = [
+        // ===== Vowels (monophthongs) =====
+        {
+          symbol: "iː",
+          name: "close front unrounded (FLEECE)",
+          type: "vowel",
+          tags: "AmE/BrE",
+          words: [
+            "fleece",
+            "see",
+            "eat",
+            "machine",
+            "green",
+            "tree",
+            "meet",
+            "heat",
+            "people",
+            "sheep",
+          ],
+        },
+        {
+          symbol: "ɪ",
+          name: "near-close near-front (KIT)",
+          type: "vowel",
+          tags: "AmE/BrE",
+          words: [
+            "kit",
+            "sit",
+            "pick",
+            "little",
+            "milk",
+            "fish",
+            "build",
+            "still",
+            "ship",
+            "bit",
+          ],
+        },
+        {
+          symbol: "e",
+          name: "close-mid front (DRESS)",
+          type: "vowel",
+          tags: "BrE",
+          words: [
+            "dress",
+            "bed",
+            "head",
+            "said",
+            "bread",
+            "red",
+            "many",
+            "ten",
+            "get",
+            "men",
+          ],
+        },
+        {
+          symbol: "æ",
+          name: "near-open front (TRAP)",
+          type: "vowel",
+          tags: "AmE",
+          words: [
+            "trap",
+            "cat",
+            "map",
+            "bad",
+            "man",
+            "apple",
+            "hat",
+            "black",
+            "back",
+            "have",
+          ],
+        },
+        {
+          symbol: "ɑː",
+          name: "open back unrounded (PALM)",
+          type: "vowel",
+          tags: "BrE",
+          words: [
+            "palm",
+            "father",
+            "spa",
+            "car",
+            "start",
+            "half",
+            "last",
+            "dance",
+            "hard",
+            "arm",
+          ],
+        },
+        {
+          symbol: "ɒ",
+          name: "open back rounded (LOT)",
+          type: "vowel",
+          tags: "BrE",
+          words: [
+            "lot",
+            "not",
+            "dog",
+            "hot",
+            "top",
+            "rock",
+            "box",
+            "off",
+            "long",
+            "song",
+          ],
+        },
+        {
+          symbol: "ɔː",
+          name: "open-mid back rounded (THOUGHT)",
+          type: "vowel",
+          tags: "BrE",
+          words: [
+            "thought",
+            "law",
+            "saw",
+            "more",
+            "door",
+            "floor",
+            "walk",
+            "talk",
+            "caught",
+            "four",
+          ],
+        },
+        {
+          symbol: "ʊ",
+          name: "near-close back rounded (FOOT)",
+          type: "vowel",
+          tags: "AmE/BrE",
+          words: [
+            "foot",
+            "good",
+            "put",
+            "book",
+            "look",
+            "wood",
+            "cook",
+            "push",
+            "could",
+            "should",
+          ],
+        },
+        {
+          symbol: "uː",
+          name: "close back rounded (GOOSE)",
+          type: "vowel",
+          tags: "AmE/BrE",
+          words: [
+            "goose",
+            "two",
+            "blue",
+            "food",
+            "school",
+            "room",
+            "true",
+            "move",
+            "shoe",
+            "you",
+          ],
+        },
+        {
+          symbol: "ʌ",
+          name: "open-mid back unrounded (STRUT)",
+          type: "vowel",
+          tags: "AmE/BrE",
+          words: [
+            "strut",
+            "cup",
+            "luck",
+            "bus",
+            "cut",
+            "come",
+            "love",
+            "money",
+            "brother",
+            "but",
+          ],
+        },
+        {
+          symbol: "ɜː",
+          name: "open-mid central (NURSE)",
+          type: "vowel",
+          tags: "BrE",
+          words: [
+            "nurse",
+            "bird",
+            "learn",
+            "turn",
+            "word",
+            "work",
+            "girl",
+            "first",
+            "heard",
+            "earth",
+          ],
+        },
+        {
+          symbol: "ə",
+          name: "schwa (commA)",
+          type: "vowel",
+          tags: "AmE/BrE",
+          words: [
+            "about",
+            "sofa",
+            "comma",
+            "banana",
+            "family",
+            "problem",
+            "teacher",
+            "support",
+            "photograph",
+            "animal",
+          ],
+        },
+
+        // ===== Diphthongs =====
+        {
+          symbol: "eɪ",
+          name: "FACE",
+          type: "diphthong",
+          tags: "AmE/BrE",
+          words: [
+            "face",
+            "day",
+            "say",
+            "play",
+            "name",
+            "take",
+            "rain",
+            "late",
+            "same",
+            "great",
+          ],
+        },
+        {
+          symbol: "aɪ",
+          name: "PRICE",
+          type: "diphthong",
+          tags: "AmE/BrE",
+          words: [
+            "price",
+            "my",
+            "time",
+            "find",
+            "like",
+            "might",
+            "while",
+            "line",
+            "high",
+            "drive",
+          ],
+        },
+        {
+          symbol: "ɔɪ",
+          name: "CHOICE",
+          type: "diphthong",
+          tags: "AmE/BrE",
+          words: [
+            "choice",
+            "boy",
+            "toy",
+            "join",
+            "voice",
+            "point",
+            "oil",
+            "enjoy",
+            "noise",
+            "coin",
+          ],
+        },
+        {
+          symbol: "aʊ",
+          name: "MOUTH",
+          type: "diphthong",
+          tags: "AmE/BrE",
+          words: [
+            "mouth",
+            "now",
+            "house",
+            "out",
+            "sound",
+            "down",
+            "around",
+            "town",
+            "how",
+            "found",
+          ],
+        },
+        {
+          symbol: "oʊ",
+          name: "GOAT",
+          type: "diphthong",
+          tags: "AmE",
+          words: [
+            "goat",
+            "no",
+            "open",
+            "home",
+            "show",
+            "road",
+            "cold",
+            "phone",
+            "most",
+            "coat",
+          ],
+        },
+        {
+          symbol: "ɪə",
+          name: "NEAR",
+          type: "diphthong",
+          tags: "BrE",
+          words: [
+            "near",
+            "ear",
+            "weird",
+            "here",
+            "idea",
+            "beer",
+            "fear",
+            "clear",
+            "appear",
+            "beard",
+          ],
+        },
+        {
+          symbol: "eə",
+          name: "SQUARE",
+          type: "diphthong",
+          tags: "BrE",
+          words: [
+            "square",
+            "air",
+            "hair",
+            "fair",
+            "chair",
+            "pair",
+            "care",
+            "bear",
+            "wear",
+            "there",
+          ],
+        },
+        {
+          symbol: "ʊə",
+          name: "CURE",
+          type: "diphthong",
+          tags: "BrE",
+          words: [
+            "cure",
+            "pure",
+            "tour",
+            "poor",
+            "sure",
+            "secure",
+            "insure",
+            "assure",
+            "endure",
+            "mature",
+          ],
+        },
+
+        // ===== Consonants =====
+        {
+          symbol: "p",
+          name: "voiceless bilabial stop",
+          type: "consonant",
+          tags: "",
+          words: [
+            "pin",
+            "spin",
+            "cup",
+            "apple",
+            "happy",
+            "paper",
+            "open",
+            "map",
+            "cap",
+            "soup",
+          ],
+        },
+        {
+          symbol: "b",
+          name: "voiced bilabial stop",
+          type: "consonant",
+          tags: "",
+          words: [
+            "bat",
+            "cab",
+            "job",
+            "baby",
+            "table",
+            "number",
+            "climb",
+            "rubber",
+            "about",
+            "trouble",
+          ],
+        },
+        {
+          symbol: "t",
+          name: "voiceless alveolar stop",
+          type: "consonant",
+          tags: "",
+          words: [
+            "top",
+            "cat",
+            "late",
+            "time",
+            "water",
+            "little",
+            "meter",
+            "city",
+            "start",
+            "eat",
+          ],
+        },
+        {
+          symbol: "d",
+          name: "voiced alveolar stop",
+          type: "consonant",
+          tags: "",
+          words: [
+            "dog",
+            "mad",
+            "bed",
+            "day",
+            "body",
+            "ladder",
+            "made",
+            "under",
+            "ride",
+            "red",
+          ],
+        },
+        {
+          symbol: "k",
+          name: "voiceless velar stop",
+          type: "consonant",
+          tags: "",
+          words: [
+            "cat",
+            "back",
+            "skin",
+            "can",
+            "like",
+            "dark",
+            "take",
+            "break",
+            "cook",
+            "kind",
+          ],
+        },
+        {
+          symbol: "g",
+          name: "voiced velar stop",
+          type: "consonant",
+          tags: "",
+          words: [
+            "go",
+            "bag",
+            "big",
+            "game",
+            "good",
+            "green",
+            "begin",
+            "finger",
+            "ago",
+            "grow",
+          ],
+        },
+        {
+          symbol: "f",
+          name: "voiceless labiodental fricative",
+          type: "consonant",
+          tags: "",
+          words: [
+            "fan",
+            "coffee",
+            "off",
+            "food",
+            "life",
+            "after",
+            "safe",
+            "leaf",
+            "feel",
+            "photo",
+          ],
+        },
+        {
+          symbol: "v",
+          name: "voiced labiodental fricative",
+          type: "consonant",
+          tags: "",
+          words: [
+            "van",
+            "over",
+            "love",
+            "very",
+            "give",
+            "even",
+            "move",
+            "leave",
+            "oven",
+            "seven",
+          ],
+        },
+        {
+          symbol: "θ",
+          name: "voiceless dental fricative",
+          type: "consonant",
+          tags: "",
+          words: [
+            "think",
+            "bath",
+            "path",
+            "both",
+            "month",
+            "author",
+            "tooth",
+            "thin",
+            "healthy",
+            "north",
+          ],
+        },
+        {
+          symbol: "ð",
+          name: "voiced dental fricative",
+          type: "consonant",
+          tags: "",
+          words: [
+            "this",
+            "mother",
+            "breathe",
+            "father",
+            "other",
+            "they",
+            "those",
+            "either",
+            "weather",
+            "than",
+          ],
+        },
+        {
+          symbol: "s",
+          name: "voiceless alveolar fricative",
+          type: "consonant",
+          tags: "",
+          words: [
+            "see",
+            "bus",
+            "mess",
+            "simple",
+            "city",
+            "class",
+            "face",
+            "guess",
+            "pass",
+            "less",
+          ],
+        },
+        {
+          symbol: "z",
+          name: "voiced alveolar fricative",
+          type: "consonant",
+          tags: "",
+          words: [
+            "zoo",
+            "busy",
+            "prize",
+            "music",
+            "crazy",
+            "zero",
+            "easy",
+            "nose",
+            "cause",
+            "dozen",
+          ],
+        },
+        {
+          symbol: "ʃ",
+          name: "voiceless postalveolar fricative",
+          type: "consonant",
+          tags: "",
+          words: [
+            "she",
+            "nation",
+            "push",
+            "shop",
+            "should",
+            "sugar",
+            "special",
+            "ocean",
+            "machine",
+            "fashion",
+          ],
+        },
+        {
+          symbol: "ʒ",
+          name: "voiced postalveolar fricative",
+          type: "consonant",
+          tags: "",
+          words: [
+            "vision",
+            "measure",
+            "genre",
+            "decision",
+            "usual",
+            "pleasure",
+            "television",
+            "massage",
+            "occasion",
+            "beige",
+          ],
+        },
+        {
+          symbol: "h",
+          name: "voiceless glottal fricative",
+          type: "consonant",
+          tags: "",
+          words: [
+            "he",
+            "ahead",
+            "home",
+            "happy",
+            "hello",
+            "hill",
+            "behind",
+            "perhaps",
+            "hope",
+            "help",
+          ],
+        },
+        {
+          symbol: "tʃ",
+          name: "voiceless postalveolar affricate",
+          type: "consonant",
+          tags: "",
+          words: [
+            "church",
+            "nature",
+            "match",
+            "teacher",
+            "choose",
+            "watch",
+            "cheap",
+            "chair",
+            "kitchen",
+            "picture",
+          ],
+        },
+        {
+          symbol: "dʒ",
+          name: "voiced postalveolar affricate",
+          type: "consonant",
+          tags: "",
+          words: [
+            "judge",
+            "giant",
+            "bridge",
+            "June",
+            "job",
+            "enjoy",
+            "edge",
+            "region",
+            "orange",
+            "danger",
+          ],
+        },
+        {
+          symbol: "m",
+          name: "bilabial nasal",
+          type: "consonant",
+          tags: "",
+          words: [
+            "man",
+            "summer",
+            "time",
+            "make",
+            "come",
+            "room",
+            "name",
+            "small",
+            "animal",
+            "game",
+          ],
+        },
+        {
+          symbol: "n",
+          name: "alveolar nasal",
+          type: "consonant",
+          tags: "",
+          words: [
+            "no",
+            "sunny",
+            "ten",
+            "name",
+            "dinner",
+            "run",
+            "night",
+            "green",
+            "nose",
+            "new",
+          ],
+        },
+        {
+          symbol: "ŋ",
+          name: "velar nasal",
+          type: "consonant",
+          tags: "",
+          words: [
+            "sing",
+            "long",
+            "song",
+            "thing",
+            "strong",
+            "ring",
+            "bring",
+            "young",
+            "walking",
+            "king",
+          ],
+        },
+        {
+          symbol: "l",
+          name: "alveolar lateral approximant",
+          type: "consonant",
+          tags: "",
+          words: [
+            "light",
+            "feel",
+            "bell",
+            "long",
+            "like",
+            "please",
+            "little",
+            "old",
+            "all",
+            "help",
+          ],
+        },
+        {
+          symbol: "r",
+          name: "postalveolar approximant",
+          type: "consonant",
+          tags: "AmE",
+          words: [
+            "red",
+            "try",
+            "car",
+            "right",
+            "around",
+            "very",
+            "read",
+            "road",
+            "sorry",
+            "near",
+          ],
+        },
+        {
+          symbol: "j",
+          name: "palatal approximant",
+          type: "consonant",
+          tags: "",
+          words: [
+            "yes",
+            "yard",
+            "beyond",
+            "young",
+            "you",
+            "use",
+            "Europe",
+            "yesterday",
+            "yellow",
+            "year",
+          ],
+        },
+        {
+          symbol: "w",
+          name: "labio-velar approximant",
+          type: "consonant",
+          tags: "",
+          words: [
+            "we",
+            "quick",
+            "twin",
+            "way",
+            "window",
+            "work",
+            "swim",
+            "between",
+            "away",
+            "weather",
+          ],
+        },
+      ];
+
+      // ====== TẠO LƯỚI NÚT ======
+      const vowelGrid = document.getElementById("vowelGrid");
+      const consGrid = document.getElementById("consGrid");
+      const dipGrid = document.getElementById("dipGrid");
+
+      function addBtn(container, item) {
+        const btn = document.createElement("button");
+        btn.className = "ipa-btn mono";
+        btn.textContent = `/${item.symbol}/`;
+        btn.title = item.name;
+        btn.onclick = () => showDetail(item);
+        container.appendChild(btn);
+      }
+
+      IPA_DATA.filter((x) => x.type === "vowel").forEach((x) =>
+        addBtn(vowelGrid, x)
+      );
+      IPA_DATA.filter((x) => x.type === "consonant").forEach((x) =>
+        addBtn(consGrid, x)
+      );
+      IPA_DATA.filter((x) => x.type === "diphthong").forEach((x) =>
+        addBtn(dipGrid, x)
+      );
+
+      // ====== CHI TIẾT ÂM ======
+      const ipaSymbol = document.getElementById("ipaSymbol");
+      const ipaName = document.getElementById("ipaName");
+      const ipaType = document.getElementById("ipaType");
+      const ipaTags = document.getElementById("ipaTags");
+      const wordList = document.getElementById("wordList");
+      const btnPlayDemo = document.getElementById("btnPlayDemo");
+
+      let currentItem = IPA_DATA[7]; // default /ʊ/
+      showDetail(currentItem);
+
+      function showDetail(item) {
+        currentItem = item;
+        ipaSymbol.textContent = `/${item.symbol}/`;
+        ipaName.textContent = item.name;
+        ipaType.textContent = item.type;
+        ipaTags.textContent = item.tags || "—";
+        wordList.innerHTML = "";
+        item.words.forEach((w) => {
+          const b = document.createElement("button");
+          b.className = "ipa-btn";
+          b.textContent = w;
+          b.onclick = () => speakWord(w);
+          wordList.appendChild(b);
+        });
+      }
+
+      function speakWord(word) {
+        // Dùng SpeechSynthesis để phát âm từ ví dụ
+        const u = new SpeechSynthesisUtterance(word);
+        // Cố gắng chọn giọng tiếng Anh
+        const voices = speechSynthesis.getVoices();
+        const en =
+          voices.find((v) => /en-(US|GB|AU|CA)/i.test(v.lang)) || voices[0];
+        if (en) u.voice = en;
+        u.rate = 0.9; // nói chậm nhẹ cho rõ âm
+        speechSynthesis.cancel();
+        speechSynthesis.speak(u);
+      }
+      btnPlayDemo.onclick = () => {
+        // Phát lần lượt 2–3 từ ví dụ
+        const seq = currentItem.words;
+        let i = 0;
+        const playNext = () => {
+          if (i >= seq.length) return;
+          const u = new SpeechSynthesisUtterance(seq[i++]);
+          const voices = speechSynthesis.getVoices();
+          const en =
+            voices.find((v) => /en-(US|GB|AU|CA)/i.test(v.lang)) || voices[0];
+          if (en) u.voice = en;
+          u.rate = 0.9;
+          u.onend = playNext;
+          speechSynthesis.speak(u);
+        };
+        speechSynthesis.cancel();
+        playNext();
+      };
+
+      // ====== GHI ÂM & XỬ LÝ ÂM THANH ======
+      // Lưu trữ hai bản thu: tham chiếu và bạn
+      const rec = {
+        ref: { data: null, sr: 0 },
+        you: { data: null, sr: 0 },
+      };
+
+      const cvRef = document.getElementById("cvRef");
+      const cvYou = document.getElementById("cvYou");
+      const scoreEl = document.getElementById("score");
+
+      async function record2s(which) {
+        // which: 'ref' | 'you'
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
+        const ac = new (window.AudioContext || window.webkitAudioContext)({
+          latencyHint: "interactive",
+        });
+        const src = ac.createMediaStreamSource(stream);
+        const bufferSize = 2048;
+        const processor = ac.createScriptProcessor(bufferSize, 1, 1);
+
+        const chunks = [];
+        processor.onaudioprocess = (e) => {
+          const input = e.inputBuffer.getChannelData(0);
+          chunks.push(new Float32Array(input)); // copy frame
+        };
+        src.connect(processor);
+        processor.connect(ac.destination);
+
+        await wait(2000); // ghi 2 giây
+        src.disconnect();
+        processor.disconnect();
+        stream.getTracks().forEach((t) => t.stop());
+
+        // Nối mảng
+        const total = chunks.reduce((a, x) => a + x.length, 0);
+        const out = new Float32Array(total);
+        let o = 0;
+        for (const c of chunks) {
+          out.set(c, o);
+          o += c.length;
+        }
+
+        rec[which].data = out;
+        rec[which].sr = ac.sampleRate;
+
+        drawWave(which === "ref" ? cvRef : cvYou, out);
+      }
+
+      function drawWave(canvas, data) {
+        const ctx = canvas.getContext("2d");
+        const W = (canvas.width = canvas.clientWidth * devicePixelRatio);
+        const H = (canvas.height = canvas.clientHeight * devicePixelRatio);
+        ctx.clearRect(0, 0, W, H);
+        ctx.lineWidth = 2 * devicePixelRatio;
+        ctx.strokeStyle = "#0f172a";
+        ctx.beginPath();
+        const step = Math.max(1, Math.floor(data.length / W));
+        for (let x = 0; x < W; x++) {
+          const i = x * step;
+          const slice = data.subarray(i, i + step);
+          let min = 1e9,
+            max = -1e9;
+          for (let k = 0; k < slice.length; k++) {
+            const v = slice[k];
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+          const y1 = (1 - (max + 1) / 2) * H;
+          const y2 = (1 - (min + 1) / 2) * H;
+          if (x === 0) ctx.moveTo(0, y1);
+          ctx.lineTo(x, y1);
+          ctx.lineTo(x, y2);
+        }
+        ctx.stroke();
+      }
+
+      // MFCC chuỗi khung (offline) với Meyda
+      function mfccSequence(float32, sr, hop = 512, size = 1024) {
+        const seq = [];
+        for (let i = 0; i + size <= float32.length; i += hop) {
+          const frame = float32.subarray(i, i + size);
+          const feats = Meyda.extract("mfcc", frame, {
+            sampleRate: sr,
+            bufferSize: size,
+            melBands: 26,
+            numberOfMFCCCoefficients: 13,
+          });
+          if (feats && feats.mfcc) seq.push(feats.mfcc);
+        }
+        return seq;
+      }
+
+      // DTW khoảng cách giữa 2 chuỗi vector
+      function dtwDistance(A, B) {
+        if (!A.length || !B.length) return Infinity;
+        const n = A.length,
+          m = B.length;
+        const dp = Array.from({ length: n + 1 }, () =>
+          Array(m + 1).fill(Infinity)
+        );
+        dp[0][0] = 0;
+        const dist = (a, b) => {
+          // Euclid khoảng cách giữa 2 vector MFCC
+          let s = 0;
+          for (let i = 0; i < a.length; i++) {
+            const d = a[i] - b[i];
+            s += d * d;
+          }
+          return Math.sqrt(s);
+        };
+        for (let i = 1; i <= n; i++) {
+          for (let j = 1; j <= m; j++) {
+            const cost = dist(A[i - 1], B[j - 1]);
+            dp[i][j] =
+              cost + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+          }
+        }
+        const pathCost = dp[n][m];
+        const norm = pathCost / (n + m); // chuẩn hóa theo độ dài
+        return norm;
+      }
+
+      function toScore(normDist) {
+        if (!isFinite(normDist)) return 0;
+        // Map khoảng cách -> điểm 0-100 (kinh nghiệm)
+        // khoảng ~0.5 khá giống; ~0.2 rất giống; >1 khá khác
+        const x = Math.max(0, Math.min(1.5, normDist));
+        const score = 100 - (x * 60 + (x > 1 ? (x - 1) * 80 : 0)); // cong thức mềm
+        return Math.round(Math.max(0, Math.min(100, score)));
+      }
+
+      async function decodeFile(file) {
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const buf = await file.arrayBuffer();
+        const audioBuf = await ac.decodeAudioData(buf);
+        const data = audioBuf.getChannelData(0).slice(0); // copy
+        return { data, sr: audioBuf.sampleRate };
+      }
+
+      function wait(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+      }
+
+      // ====== GÁN SỰ KIỆN UI ======
+      document.getElementById("recRef").onclick = () => record2s("ref");
+      document.getElementById("recYou").onclick = () => record2s("you");
+
+      document.getElementById("playRef").onclick = () => playFloat(rec.ref);
+      document.getElementById("playYou").onclick = () => playFloat(rec.you);
+
+      document.getElementById("fileRef").onchange = async (e) => {
+        if (!e.target.files[0]) return;
+        rec.ref = await decodeFile(e.target.files[0]);
+        drawWave(cvRef, rec.ref.data);
+      };
+      document.getElementById("fileYou").onchange = async (e) => {
+        if (!e.target.files[0]) return;
+        rec.you = await decodeFile(e.target.files[0]);
+        drawWave(cvYou, rec.you.data);
+      };
+
+      document.getElementById("btnCompare").onclick = () => {
+        scoreEl.textContent = "đang tính...";
+        setTimeout(() => {
+          try {
+            const A = mfccSequence(
+              rec.ref.data || new Float32Array(),
+              rec.ref.sr || 44100
+            );
+            const B = mfccSequence(
+              rec.you.data || new Float32Array(),
+              rec.you.sr || 44100
+            );
+            const d = dtwDistance(A, B);
+            scoreEl.textContent = toScore(d);
+          } catch (err) {
+            console.error(err);
+            scoreEl.textContent = "Lỗi (kiểm tra quyền mic hoặc dữ liệu)";
+          }
+        }, 10);
+      };
+
+      async function playFloat(obj) {
+        if (!obj || !obj.data || !obj.data.length) return;
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const buffer = ac.createBuffer(1, obj.data.length, obj.sr || 44100);
+        buffer.copyToChannel(obj.data, 0, 0);
+        const src = ac.createBufferSource();
+        src.buffer = buffer;
+        src.connect(ac.destination);
+        src.start();
+      }
+
+      // ====== CHỌN 1 ÂM LÚC MỚI MỞ ======
+      (function initFirst() {
+        const firstVowel = IPA_DATA.find((x) => x.type === "vowel");
+        if (firstVowel) showDetail(firstVowel);
+      })();
+    </script>
+  </body>
+</html>
